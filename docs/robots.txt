@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://lecmedea.github.io/ksenia-khlystova/sitemap.xml

@@ -1,11 +1,13 @@
 """True volumetric sculpture from CC0 MakeHuman topology; no image projection.
 Run in local Blender with auto-execution disabled. Assets and sources remain editable.
 """
-import bpy,bmesh,math,random,json
+import bpy,bmesh,math,random,json,sys
 from pathlib import Path
 from mathutils import Vector,Matrix
 from mathutils.bvhtree import BVHTree
 ROOT=Path(__file__).resolve().parent.parent
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from reference_fit import fit_body
 random.seed(410)
 def build_body(collection):
  verts=[];faces=[];group=''
@@ -47,6 +49,7 @@ def build_body(collection):
    blend=min(1,max(0,(p.z-6.48)/.4));pivot=Vector((0,0,6.48));p=pivot+Matrix.Rotation(-.64*blend,4,'Z')@(p-pivot)
   p=Matrix.Rotation(-.12,4,'Z')@p
   positions.append(p)
+ positions=fit_body(positions,arms,used)
  mesh=bpy.data.meshes.new('Volumetric female anatomy — CC0 base');mesh.from_pydata(positions,[],[[remap[i] for i in f]for f in faces]);mesh.update()
  ob=bpy.data.objects.new('Crystal woman — continuous 360-degree body',mesh);collection.objects.link(ob)
  bm=bmesh.new();bm.from_mesh(mesh);boundaries=[e for e in bm.edges if e.is_boundary]

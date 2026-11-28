@@ -10,3 +10,7 @@ Installed locally for future turns and read during this task:
 Existing local skills applied: frontend-design, bezaev-interface and skill-installer. New community examples target a newer Three.js release; implementation remains pinned to the project's installed r180 API and is checked by TypeScript/build/browser tests. Skills are instructions, not a substitute for a volumetric model: the sculpture and containment checks are implemented in local Blender scripts.
 
 See ART_DIRECTION.md for the actual art/camera/material/spacing contracts and VALIDATION.md for evidence. No addon or user-provided script is enabled merely by opening the archives; Blender file auto-execution is disabled.
+
+## Full-height reference revision, 2026-11-28
+
+The same scroll-world, material and loader skills are applied to the owner’s ten full-height views. Blender scripts fit silhouette profiles, retain one closed 3D body, author a fixed facial UV patch and reference-coloured internal petals, and validate every retained botanical vertex against the closed body/bun. No external 3D generation or paid service is used. Source views are stored locally in `reference/woman-views` and excluded from Git. Public model textures contain only the two required derived fragments, not the source PNGs.

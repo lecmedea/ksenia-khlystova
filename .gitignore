@@ -7,3 +7,6 @@ blender/body-volume-review.blend
 blender/__pycache__/
 reference/butterfly-source/butterfly.gltf
 reference/butterfly-source/butterfly.bin
+
+# Owner source views stay local; only derived facial/rose fragments are exported.
+reference/woman-views/view-*.png

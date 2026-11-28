@@ -5,9 +5,9 @@ The screen is a scroll-controlled journey around a glass woman, with one botanic
 ## World and assets
 
 - Units: the woman is 8 world units tall; Blender Z becomes Three.js Y. Normalized native scroll `p` is reversible and deterministic.
-- Woman: CC0 MakeHuman adult female topology, shaped and posed in local Blender. Continuous front, sides and back; no portrait/image projection, no flat visual hull. Packed Blender source retains actual volume.
+- Woman: CC0 MakeHuman adult female topology, shaped and posed in local Blender. Continuous front, sides and back, fitted to the owner’s measured front/back/profile silhouettes. A fixed facial UV patch supplies the reference skin/eyes/lips on the real head; no flat visual hull. Packed Blender source retains actual volume.
 - Surface: clear dielectric glass, IOR 1.46, low roughness, transmission 1, opacity 1, restrained aqua absorption, environment highlights. No floral surface texture.
-- Interior: one static set of 3D roses, leaves and stems. Each flower's bounding sphere fits inside the body with a margin, and every exported botanical vertex is checked against the closed mesh. World positions never swap with camera direction.
+- Interior: one static set of 3D roses, small curved leaves and stems, including the closed glass bun. Petal geometry carries fixed colour detail from the reference rose, with crimson and pink albedo variants. Each flower's bounding sphere fits inside the body with a margin, and every exported botanical vertex is checked against the closed mesh. World positions never swap with camera direction.
 - Butterflies: user's animated butterfly source, supplied as glTF/BLEND/FBX variants. Export one packed GLB in Blender and use its real clips in AnimationMixer. No replacement sphere wings.
 - Environment: existing emerald forest and turquoise reflections; rose/champagne accents. Existing Cormorant Garamond and Manrope typography.
 

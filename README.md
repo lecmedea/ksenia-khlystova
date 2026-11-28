@@ -15,8 +15,8 @@ Vite reports its actual port. Production output is `docs/`; GitHub Pages publish
 
 ## Blender source and assets
 
-- `blender/inner-universe.blend`: packed, compressed editable scene with closed glass body, optical bun/hair, separate individual internal roses/plants, forest, roots and animated spiral camera.
-- `blender/build_volume.py`: shapes/poses the CC0 MakeHuman female topology; preserves front, sides and back, face, hands and feet; no portrait projection.
+- `blender/inner-universe.blend`: packed, compressed editable scene with closed glass body, optical floral bun, separate individual internal roses/plants, forest, roots and animated spiral camera.
+- `blender/build_volume.py`: shapes/poses the CC0 MakeHuman female topology; preserves front, sides and back, hands and feet. `reference_fit.py` fits measured silhouette profiles from the owner’s full-height references.
 - `blender/botanical_volume.py`: creates curled 3D petals, layer vertex colors and internal plant placement. The accepted final vertices are checked against the closed body with BVH ray intersections. Intersecting placements are rejected.
 - `blender/build_universe.py`: builds and exports the complete scene. Requires the local Blender app and the checked-in CC0 sources under `reference/makehuman`.
 - `public/assets/woman-blender.glb`: actual runtime glass/garden geometry, compressed with Draco. The decoder is hosted locally under `public/assets/draco`, matching the installed Three.js package.
@@ -32,7 +32,7 @@ Rebuild the 3D assets:
 npm run build
 ```
 
-The face is a shaped anatomical sculpture inspired by the reference, not a photogrammetric identity scan. The original illustration remains only as the lightweight WebGL fallback and editorial placeholder, not as a surface texture on the live figure. See ASSETS.md for provenance and licenses.
+`blender/reference_face.py` places a fixed UV patch of the owner’s supplied face on the actual anatomical head. It is conventional texture mapping, not a camera-facing billboard or an identity scan. The internal 3D petals carry fixed colour detail sampled from one reference rose; the glass body itself has no floral map. The supplied source views remain local and Git-ignored under `reference/woman-views`; only measured profiles are committed. Public Blender/GLB files pack just two derived texture fragments: face 150×195 and rose 100×100. The earlier illustration remains the WebGL fallback. See ASSETS.md for provenance and licenses.
 
 ## Camera, panels and material contract
 

@@ -28,7 +28,7 @@ export function createUniverse(canvas:HTMLCanvasElement,onProgress:(n:number)=>v
   let ready=false,stopped=false,needsRender=true,progress=0,current=0,calm=false,frame=0,lastFrame=0,lastTime=performance.now(),time=0;
   const panels=createWorldPanels();const random=seeded(410);
   const base=import.meta.env.BASE_URL;
-  const asset=(name:string)=>base+'assets/'+name+'?v=glass-volume-2';
+  const asset=(name:string)=>base+'assets/'+name+'?v=reference-volume-3';
   const manager=new T.LoadingManager();manager.onProgress=(_u,n,total)=>{if(!stopped)onProgress(Math.min(88,n/total*88))};
   const draco=new DRACOLoader(manager).setDecoderPath(base+'assets/draco/');const loader=new GLTFLoader(manager).setDRACOLoader(draco),textures=new T.TextureLoader(manager);
   let forest:T.Object3D|null=null,backdrop:T.Mesh<T.SphereGeometry,T.MeshBasicMaterial>|null=null;
@@ -72,6 +72,7 @@ export function createUniverse(canvas:HTMLCanvasElement,onProgress:(n:number)=>v
         if(!(o instanceof T.Mesh))return;
         const originals=Array.isArray(o.material)?o.material:[o.material];
         const materials=originals.map((original:T.MeshStandardMaterial)=>{
+          if(original.name.toLowerCase().includes('reference face')){return new T.MeshBasicMaterial({name:original.name,map:original.map,vertexColors:true,transparent:true,depthWrite:false,side:T.FrontSide,toneMapped:false})}
           if(original.name.toLowerCase().includes('optical crystal')){shells++;if(original.map)surfaceMaps++;return glass}
           original.metalness=0;original.roughness=.43;original.side=T.DoubleSide;original.envMapIntensity=.45;original.emissiveIntensity=.05;
           botanicalMaterials.push(original);return original;

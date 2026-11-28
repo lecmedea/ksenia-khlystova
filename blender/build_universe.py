@@ -7,6 +7,7 @@ from mathutils import Vector
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from botanical_volume import build_body,build_garden,add_hair
+from reference_face import add_reference_face
 from palette import ROSE_COLORS
 from fix_gltf_colors import preserve_rose_factors
 random.seed(24)
@@ -23,7 +24,7 @@ def mat(name,color,metal=0,rough=.4,emission=0,transmission=0):
  return m
 crystal=mat('Optical crystal — transmission',(.65,.94,.93),.04,.075,0,1)
 bark=mat('Emerald bark',(.025,.083,.062),.1,.85)
-leafmat=mat('Bioluminescent fern',(.045,.28,.19),.15,.5,.3)
+leafmat=mat('Bioluminescent fern',(.06,.12,.01),0,.55,.08)
 rootmat=mat('Luminous underground roots',(.12,.52,.39),.15,.4,1.2)
 rose=[mat('Rose '+str(i),c,.03,.38,.15) for i,c in enumerate(ROSE_COLORS)]
 def collection(name):
@@ -35,6 +36,7 @@ def move(obj,col):
 # A continuous anatomical volume, built in local Blender from CC0 topology.
 body=build_body(sculpture);body.data.materials.append(crystal);woman=[body]
 add_hair(sculpture,crystal)
+add_reference_face(body,sculpture)
 # Tube curves remain editable in .blend and are converted only for web export.
 def tube(name,pts,r,material,col):
  cu=bpy.data.curves.new(name,'CURVE');cu.dimensions='3D';cu.resolution_u=6;cu.bevel_depth=r;cu.bevel_resolution=2
@@ -90,7 +92,7 @@ wn=scene.world.node_tree.nodes;links=scene.world.node_tree.links
 environment=wn.new('ShaderNodeTexEnvironment');environment.image=ref
 links.new(environment.outputs['Color'],wn.get('Background').inputs['Color']);wn.get('Background').inputs['Strength'].default_value=.28
 
-scene['reference_image']='Original glass botanical reference; true CC0 anatomical base locally shaped in Blender, no surface photo projection'
+scene['reference_image']='Original glass botanical reference; true CC0 anatomical base locally shaped in Blender, static reference facial UV and fixed colour detail on internal 3D petals'
 scene['scroll_camera']='Two-turn spiral. Scroll up reverses. End below feet among roots.'
 scene['limitations']='True continuous 360-degree mesh. Face artistically resembles reference, not an identity scan.'
 scene.frame_set(1)

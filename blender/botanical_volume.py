@@ -4,13 +4,15 @@ from pathlib import Path
 from mathutils import Vector,Matrix,Euler
 from mathutils.bvhtree import BVHTree
 from build_volume import build_body
+from reference_details import make_bun,add_foliage
+from reference_textures import reference_fragment
 ROOT=Path(__file__).resolve().parent.parent
 
 def rose_mesh():
  vertices=[];faces=[];tints=[]
  # Overlapping curled cup petals, all three-dimensional; no photographic planes.
  for ring in range(5):
-  count=5+ring;radius=.13+ring*.14
+  count=5+ring;radius=[.09,.17,.32,.50,.68][ring]
   for j in range(count):
    phi=j/count*math.tau+ring*.67;start=len(vertices)
    for v in range(4):
@@ -26,6 +28,12 @@ def rose_mesh():
  mesh=bpy.data.meshes.new('Curled rose petals — true shared geometry');mesh.from_pydata(vertices,[],faces);mesh.update()
  attr=mesh.color_attributes.new(name='PetalTint',type='FLOAT_COLOR',domain='POINT')
  for item,value in zip(attr.data,tints):item.color=value
+ uv=mesh.uv_layers.new(name='UVMap')
+ # The same reference rose colour detail is fixed on each real petal surface.
+ for poly in mesh.polygons:
+  for li in poly.loop_indices:
+   p=mesh.vertices[mesh.loops[li].vertex_index].co
+   uv.data[li].uv=((p.x/.75+1)*.5,1-(p.y/.75+1)*.5)
  for f in mesh.polygons:f.use_smooth=True
  return mesh,max(Vector(v).length for v in vertices)
 
@@ -36,66 +44,52 @@ def curve(name,points,r,material,col):
  o=bpy.data.objects.new(name,data);col.objects.link(o);data.materials.append(material);return o
 
 def add_hair(collection,glass):
- turn=Matrix.Rotation(-.76,4,'Z');pivot=Vector((0,0,7.25))
- # Optical-glass swept hair follows the reference bun, without a painted surface.
- for i in range(15):
-  a=i/15*math.tau;points=[]
-  for j in range(11):
-   t=j/10;theta=-1.3+t*2.4
-   local=Vector((math.cos(a)*.42*math.cos(theta),.08+math.sin(theta)*.43,7.28+math.sin(a)*.50*math.cos(theta)))
-   points.append(pivot+turn@(local-pivot))
-  curve('Crystal hair strand',points,.022,glass,collection)
- local=Vector((0,.43,7.3));center=pivot+turn@(local-pivot)
- bpy.ops.mesh.primitive_uv_sphere_add(segments=32,ring_count=20,radius=1,location=center)
- bun=bpy.context.object;bun.name='Solid optical glass bun';bun.scale=(.24,.18,.28)
- for c in list(bun.users_collection):c.objects.unlink(bun)
- collection.objects.link(bun);bun.data.materials.append(glass)
- for f in bun.data.polygons:f.use_smooth=True
- for i in range(3):
-  points=[]
-  for j in range(40):
-   a=j/39*math.tau*1.7;local=Vector((math.cos(a)*(.18-i*.025),.49+math.sin(a)*.12,7.28+math.sin(a)*(.23-i*.025)))
-   points.append(pivot+turn@(local-pivot))
-  curve('Glass bun coil',points,.025,glass,collection)
+ body=next(o for o in collection.objects if o.type=='MESH')
+ return make_bun(body,collection,glass)
 
 def build_garden(body,collection,rose_materials,green):
- rng=random.Random(410);bvh=BVHTree.FromPolygons([v.co for v in body.data.vertices],[list(p.vertices) for p in body.data.polygons])
+ rng=random.Random(410);bpy.context.view_layer.update()
+ volumes=[body]+[o for o in body.users_collection[0].objects if o.name.startswith('Crystal floral bun shell')]
+ bvhs=[BVHTree.FromPolygons([o.matrix_world@v.co for v in o.data.vertices],[list(p.vertices)for p in o.data.polygons])for o in volumes]
+ bvh=bvhs[0]
  ray_direction=Vector((1,.173205,.317837)).normalized()
- def inside_ray(p):
+ def inside_one(p,tree):
   hits=0;origin=p.copy()
   for i in range(30):
-   hit,normal,index,distance=bvh.ray_cast(origin,ray_direction,30)
+   hit,normal,index,distance=tree.ray_cast(origin,ray_direction,30)
    if hit is None:break
    hits+=1;origin=hit+ray_direction*.00005
   return hits%2==1
- def interior(p,margin=0):
-  nearest,normal,idx,d=bvh.find_nearest(p)
-  return nearest is not None and d>margin and inside_ray(p)
- vmin=Vector(tuple(min(v.co[i]for v in body.data.vertices)for i in range(3)));vmax=Vector(tuple(max(v.co[i]for v in body.data.vertices)for i in range(3)))
+ def inside_ray(p):return any(inside_one(p,tree)for tree in bvhs)
+ def clearance(p):
+  return max((tree.find_nearest(p)[3] if inside_one(p,tree)else 0)for tree in bvhs)
+ def interior(p,margin=0):return clearance(p)>margin
+ allpoints=[o.matrix_world@v.co for o in volumes for v in o.data.vertices]
+ vmin=Vector(tuple(min(p[i]for p in allpoints)for i in range(3)));vmax=Vector(tuple(max(p[i]for p in allpoints)for i in range(3)))
+ image=reference_fragment('rose')
  for material in rose_materials:
   nodes=material.node_tree.nodes;links=material.node_tree.links;bsdf=nodes.get('Principled BSDF')
-  colors=nodes.new('ShaderNodeVertexColor');colors.layer_name='PetalTint'
-  multiply=nodes.new('ShaderNodeMixRGB');multiply.blend_type='MULTIPLY';multiply.inputs[0].default_value=1;multiply.inputs[1].default_value=bsdf.inputs['Base Color'].default_value[:]
-  links.new(colors.outputs['Color'],multiply.inputs[2]);links.new(multiply.outputs[0],bsdf.inputs['Base Color'])
+  tex=nodes.new('ShaderNodeTexImage');tex.image=image;links.new(tex.outputs['Color'],bsdf.inputs['Base Color'])
  petal,unit_radius=rose_mesh();centers=[];objects=[];attempts=0
- while len(centers)<186 and attempts<80000:
+ while len(centers)<340 and attempts<100000:
   attempts+=1;p=Vector(tuple(rng.uniform(vmin[i],vmax[i])for i in range(3)))
   if p.z<.12:continue
-  nearest,normal,idx,d=bvh.find_nearest(p)
-  if nearest is None or d<.065 or not inside_ray(p):continue
-  radius=min(.19,d*.75);radius*=rng.uniform(.78,1)
+  d=clearance(p)
+  if d<.035:continue
+  radius=min(.23,d*.77);radius*=rng.uniform(.78,1)
   if any((p-c).length<(radius+r)*.68 for c,r in centers):continue
   ob=bpy.data.objects.new('Contained rose %03d'%len(centers),petal.copy());collection.objects.link(ob);ob.location=p
-  sc=radius/unit_radius;ob.scale=(sc,sc,sc);ob.rotation_euler=(rng.random()*math.tau,rng.random()*math.tau,rng.random()*math.tau);ob.data.materials.append(rose_materials[len(centers)%len(rose_materials)]);ob['interior_clearance']=float(d-radius)
+  sc=radius/unit_radius;ob.scale=(sc,sc,sc);nearest=min((tree.find_nearest(p)for tree in bvhs),key=lambda hit:hit[3]);normal=nearest[1].normalized();ob.rotation_euler=(normal.to_track_quat('Z','Y').to_matrix()@Matrix.Rotation(rng.random()*math.tau,3,'Z')).to_euler();ob.data.materials.append(rose_materials[len(centers)%len(rose_materials)]);ob['interior_clearance']=float(d-radius)
   objects.append(ob);centers.append((p.copy(),radius))
   # A short plant stem and two leaves are also accepted only inside the volume.
   length=rng.uniform(.12,.34);points=[p,p+Vector((.025,-.01,-length*.5)),p+Vector((.03,0,-length))]
   if all(interior(points[0].lerp(points[-1],k/12),.018)for k in range(13)):
    objects.append(curve('Contained living stem',points,.007,green,collection))
-   for sign in [-1,1]:
+   for sign in []:
     center=p+Vector((.025,0,-length*.55));lv=[center,center+Vector((sign*.09,.025,-.04)),center+Vector((sign*.17,0,.02)),center+Vector((sign*.08,-.025,.045))]
     if all(interior(v,.01)for v in lv):
      mesh=bpy.data.meshes.new('Botanical leaf');mesh.from_pydata(lv,[],[(0,1,2,3)]);mesh.materials.append(green);o=bpy.data.objects.new('Contained leaf',mesh);collection.objects.link(o);objects.append(o)
+ objects.extend(add_foliage(collection,interior,clearance,(vmin,vmax),green))
  # Dust positions are sampled from the same closed volume with jitter clearance.
  dust=[]
  while len(dust)<900:
@@ -120,7 +114,7 @@ def build_garden(body,collection,rose_materials,green):
  valid_flower_ids={int(o.name.split()[-1])for o in collection.objects if o.name.startswith('Contained rose')}
  centers=[v for i,v in enumerate(centers)if i in valid_flower_ids]
  if len(centers)<150:raise RuntimeError('Too few fully contained flowers')
- report={'source':'MakeHuman CC0 topology, locally shaped in Blender','bodyVertices':len(body.data.vertices),'bodyFaces':len(body.data.polygons),'boundaryEdges':boundary,'nonManifoldEdges':nonmanifold,'flowerCount':len(centers),'botanicalVerticesChecked':checked,'outsideBotanicalVertices':outside,'surfaceFloralTextures':0,'rejectedAuxiliaryPlants':rejected,'dustPoints':dust,'flowerCenters':[[p.x,p.z,-p.y,r]for p,r in centers]}
+ report={'source':'Closed 3D anatomy fitted to owner front/back/profile references, plus closed botanical bun','bodyVertices':len(body.data.vertices),'bodyFaces':len(body.data.polygons),'boundaryEdges':boundary,'nonManifoldEdges':nonmanifold,'flowerCount':len(centers),'botanicalVerticesChecked':checked,'outsideBotanicalVertices':outside,'surfaceFloralTextures':0,'rejectedAuxiliaryPlants':rejected,'dustPoints':dust,'flowerCenters':[[p.x,p.z,-p.y,r]for p,r in centers]}
  (ROOT/'public/assets/botanical-volume.json').write_text(json.dumps(report,separators=(',',':')))
  print('VOLUME_VALIDATION',json.dumps({k:v for k,v in report.items()if k not in ['dustPoints','flowerCenters']}))
  return report

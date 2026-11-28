@@ -8,7 +8,7 @@ Saved as `public/assets/sculpture.png` and `public/assets/sculpture.webp`.
 
 Prompt: “Create a website sculpture asset from the supplied reference: the same elegant adult woman sculpture made of clear optical glass filled with lush pink and crimson roses, tiny green leaves and botanical stems. Keep the same face, nose, lips, glass bun hairstyle, proportions, posture and 3/4 profile looking left. Extend the cropped figure into a complete full body, head to both feet and toes, standing upright gracefully with arms down, legs together, no pedestal. Botanical flowers densely cover torso and pelvis; nonsexual fine-art sculpture, no anatomical explicitness. Photorealistic optical glass with bright cyan edge reflections and realistic refraction. Entirely transparent background, isolated cutout, no forest, no text, no watermark. Tall portrait composition.”
 
-The initial prototype used this front image as its silhouette/texture source. That approach was replaced by the revised continuous volume described below. The image now serves only as a lightweight fallback/editorial illustration. The original reference and PDF are not published in the repository.
+The initial prototype used this front image as its silhouette/texture source. That approach was replaced by the revised continuous volume described below. The image now serves only as a lightweight fallback/editorial illustration. The original PDF is not published in the repository. The owner’s later full-body references remain local and Git-ignored under `reference/woman-views`. Only the required derived face/rose fragments are packed in the public model; full source PNGs are excluded.
 
 ## Forest
 
@@ -26,7 +26,7 @@ Cormorant Garamond and Manrope, downloaded from Google Fonts and hosted locally.
 
 ## Revised live volume (supersedes the first image-derived hull)
 
-The live woman no longer uses a photographic/floral surface map or the old image-derived GLB. MakeHuman's official `base.obj` and adult-female morph targets were downloaded from https://github.com/makehumancommunity/makehuman and shaped/posed/subdivided in local Blender. Their headers explicitly release them under CC0; the complete text is `reference/makehuman/LICENSE.ASSETS.md`. Face proportions are an artistic adaptation, not an identity scan.
+The live glass body no longer uses a floral surface map or the old image-derived GLB. MakeHuman's official `base.obj` and adult-female morph targets were downloaded from https://github.com/makehumancommunity/makehuman and shaped/posed/subdivided in local Blender. Their headers explicitly release them under CC0; the complete text is `reference/makehuman/LICENSE.ASSETS.md`. The full-height views supplied on 2026-11-28 guide silhouette fitting. View 09 supplies a fixed facial UV patch on the actual head and a small rose-colour UV region on internal 3D petals. These textures are stationary relative to their geometry; the garden is never swapped with camera direction. This is not an identity scan.
 
 `blender/botanical_volume.py` creates the actual curled rose geometry, rose-layer vertex shading, leaves, stems and optical hair/bun. The body is tested for boundary/nonmanifold edges and the retained botanical vertices are tested against the closed body. `public/assets/botanical-volume.json` records the result. One 3D garden is rendered through glass from every side. `public/assets/woman-blender.glb` is Draco-compressed; the matching official Three.js decoder is self-hosted.
 

@@ -46,7 +46,8 @@ for o in list(bpy.context.selected_objects):
 def tube(name,pts,r,material,col):
  cu=bpy.data.curves.new(name,'CURVE');cu.dimensions='3D';cu.resolution_u=6;cu.bevel_depth=r;cu.bevel_resolution=2
  sp=cu.splines.new('BEZIER');sp.bezier_points.add(len(pts)-1)
- for b,p in zip(sp.bezier_points,pts):b.co=p;b.handle_left_type='AUTO';b.handle_right_type='AUTO'
+ for idx,(b,p) in enumerate(zip(sp.bezier_points,pts)):
+  b.co=p;b.handle_left_type='AUTO';b.handle_right_type='AUTO';b.radius=(1-idx/max(len(pts)-1,1))*.88+.12 if 'tree' in name.lower() or 'branch' in name.lower() else 1
  ob=bpy.data.objects.new(name,cu);col.objects.link(ob);ob.data.materials.append(material);return ob
 # Blender Z is vertical; Three.js Y is vertical after glTF conversion.
 petal_verts=[];petal_faces=[]
@@ -64,11 +65,11 @@ for k in range(3):
     n=start+v*5+u;petal_faces.append((n,n+1,n+6,n+5))
 petal_mesh=bpy.data.meshes.new('Rose petals — linked optimized mesh');petal_mesh.from_pydata(petal_verts,[],petal_faces);petal_mesh.update()
 for i in range(74):
- z=.35+random.random()*7.3;width=.26 if z>6.7 else .12 if z>6.15 else .5 if z>5 else .4 if z>3.5 else .2
+ z=.35+random.random()*5.4;width=.26 if z>6.7 else .12 if z>6.15 else .5 if z>5 else .4 if z>3.5 else .2
  x=(random.random()-.5)*width*2
  if z<3.5:x+=.29 if i%2 else -.29
- y=(random.random()-.5)*.26
- o=bpy.data.objects.new('Interior rose %02d'%i,petal_mesh.copy());botany.objects.link(o);o.location=(x,y,z);s=.13+random.random()*.19;o.scale=(s,s,s);o.rotation_euler=(random.random()*2,random.random()*2,random.random()*6);o.data.materials.append(rose[i%4])
+ y=(random.random()-.5)*.04
+ o=bpy.data.objects.new('Interior rose %02d'%i,petal_mesh.copy());botany.objects.link(o);o.location=(x,y,z);s=.04+random.random()*.05;o.scale=(s,s,s);o.rotation_euler=(random.random()*2,random.random()*2,random.random()*6);o.data.materials.append(rose[i%4])
  for p in o.data.polygons:p.use_smooth=True
  tube('Living stem %02d'%i,[(x,y,z),(x*.8,y-.02,z-.25),(x*.65,y,z-.55)],.008,leafmat,botany)
 for i in range(25):

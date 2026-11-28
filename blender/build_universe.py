@@ -86,6 +86,11 @@ bpy.ops.mesh.primitive_uv_sphere_add(segments=8,ring_count=4,radius=1);template=
 for i in range(140):
  a=random.random()*math.tau;r=3+random.random()*15
  o=bpy.data.objects.new('Fern leaf',leafmesh);forest.objects.link(o);o.location=(math.cos(a)*r,math.sin(a)*r,random.random()*.5);o.scale=(.06,.025,.35+random.random()*.4);o.rotation_euler=(random.random()*.7,random.random()*.6,a);o.data.materials.clear();o.data.materials.append(leafmat)
+underworld=collection('06 — Underground luminous root network')
+for i in range(24):
+ a=i*2.399;r=2.2+random.random()*1.5
+ pts=[(.18*math.cos(a),.18*math.sin(a),0),(math.cos(a)*1.1,math.sin(a)*1.1,-.65),(math.cos(a+.2)*r,math.sin(a+.2)*r,-1.7),(math.cos(a+.7)*r*.55,math.sin(a+.7)*r*.55,-3.4)]
+ tube('Luminous closeup root %02d'%i,pts,.025+random.random()*.045,rootmat,underworld)
 fireflymat=mat('Firefly gold',(.9,.72,.34),0,.3,6)
 for i in range(100):
  o=bpy.data.objects.new('Firefly',leafmesh);magic.objects.link(o);o.location=((random.random()-.5)*18,(random.random()-.5)*18,random.random()*11-2);o.scale=(.012,.012,.012);o.data=o.data.copy();o.data.materials.clear();o.data.materials.append(fireflymat)
@@ -136,6 +141,13 @@ exported_forest=list(bpy.context.selected_objects)
 
 bpy.ops.export_scene.gltf(filepath=str(ROOT/'public/assets/forest-blender.glb'),use_selection=True,export_format='GLB',export_animations=False)
 for o in exported_forest:bpy.data.objects.remove(o,do_unlink=True)
+bpy.ops.object.select_all(action='DESELECT')
+for o in underworld.objects:o.select_set(True)
+bpy.context.view_layer.objects.active=next(iter(underworld.objects))
+bpy.ops.object.duplicate();bpy.ops.object.convert(target='MESH');bpy.ops.object.join()
+exported_roots=list(bpy.context.selected_objects)
+bpy.ops.export_scene.gltf(filepath=str(ROOT/'public/assets/roots-blender.glb'),use_selection=True,export_format='GLB',export_animations=False)
+for o in exported_roots:bpy.data.objects.remove(o,do_unlink=True)
 (ROOT/'public/assets/camera-path.json').write_text(json.dumps(webpts))
 # Save a clear art-direction overview camera in addition to the animated close-up camera.
 bpy.ops.object.camera_add(location=(10,-16,8));overview=bpy.context.object;overview.name='Full-body review camera';overview.rotation_euler=(Vector((0,0,4))-overview.location).to_track_quat('-Z','Y').to_euler();overview.data.lens=55

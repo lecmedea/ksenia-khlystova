@@ -18,7 +18,7 @@ Prompt: “Original enchanted ancient forest at blue hour, enormous twisting tre
 
 ## 3D assets
 
-`public/assets/woman-blender.glb` and `forest-blender.glb` are created by local Blender scripts. `blender/inner-universe.blend` contains the editable original scene. No external third-party mesh was downloaded.
+`public/assets/woman-blender.glb` `forest-blender.glb` and `roots-blender.glb` are created by local Blender scripts. `blender/inner-universe.blend` contains the editable original scene. No external third-party mesh was downloaded.
 
 ## Fonts
 

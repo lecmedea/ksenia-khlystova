@@ -18,7 +18,7 @@ Vite reports the actual local port; it advances if another project occupies 4173
 - `blender/inner-universe.blend`: editable full-height image-derived sculpture, individual roses/stems, forest curves, roots, fireflies, a two-turn animated camera and a full-body review camera. Textures are packed.
 - `blender/build_universe.py`: reproducible local scene construction and export; uses the existing local Blender installation.
 - `scripts/build-sculpture.py`: builds an approximate visual hull from the generated transparent figure. Requires Pillow and NumPy.
-- `public/assets/woman-blender.glb`, `forest-blender.glb`: exports actually loaded by the site.
+- `public/assets/woman-blender.glb`, `forest-blender.glb`, `roots-blender.glb`: exports actually loaded by the site.
 - `public/assets/camera-path.json`: camera control points in the web coordinate system.
 
 Rebuild the local visual hull first, then run:

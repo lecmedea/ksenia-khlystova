@@ -1,8 +1,8 @@
 # Ксения Хлыстова — Вселенная внутри тебя
 
-Immersive multilingual website with a real WebGL camera orbiting a full-height botanical sculpture. The 3D source scene is made with **Blender 4.5 LTS on the owner's Mac**. Russian is default; English and Uzbek Latin have localized pages and metadata.
+Multilingual botanical website with one persistent 3D world. The revised sculpture is a continuous anatomical volume built in **Blender 4.5 LTS on the owner's Mac**, with real 3D roses, leaves and stems entirely inside it. It is not an extruded image. Russian is default; English and Uzbek Latin have localized pages and metadata.
 
-## Run and build
+## Run and deploy
 
 ```sh
 npm ci
@@ -11,43 +11,47 @@ npm run build
 npm run preview
 ```
 
-Vite reports the actual local port; it advances if another project occupies 4173. Production files are in `docs/` and publish from `main:/docs` to GitHub Pages. Base path is `/ksenia-khlystova/`; change `vite.config.ts`, route generator, font asset paths and metadata for a custom domain.
+Vite reports its actual port. Production output is `docs/`; GitHub Pages publishes `main:/docs` at `/ksenia-khlystova/`. For a custom domain adjust the base, route generator, local asset links and metadata. Rebuild and commit `docs/` after source/content changes.
 
-## Blender sources
+## Blender source and assets
 
-- `blender/inner-universe.blend`: editable full-height image-derived sculpture, individual roses/stems, forest curves, roots, fireflies, a two-turn animated camera and a full-body review camera. Textures are packed.
-- `blender/build_universe.py`: reproducible local scene construction and export; uses the existing local Blender installation.
-- `scripts/build-sculpture.py`: builds an approximate visual hull from the generated transparent figure. Requires Pillow and NumPy.
-- `public/assets/woman-blender.glb`, `forest-blender.glb`, `roots-blender.glb`: exports actually loaded by the site.
-- `public/assets/camera-path.json`: camera control points in the web coordinate system.
+- `blender/inner-universe.blend`: packed, compressed editable scene with closed glass body, optical bun/hair, separate individual internal roses/plants, forest, roots and animated spiral camera.
+- `blender/build_volume.py`: shapes/poses the CC0 MakeHuman female topology; preserves front, sides and back, face, hands and feet; no portrait projection.
+- `blender/botanical_volume.py`: creates curled 3D petals, layer vertex colors and internal plant placement. The accepted final vertices are checked against the closed body with BVH ray intersections. Intersecting placements are rejected.
+- `blender/build_universe.py`: builds and exports the complete scene. Requires the local Blender app and the checked-in CC0 sources under `reference/makehuman`.
+- `public/assets/woman-blender.glb`: actual runtime glass/garden geometry, compressed with Draco. The decoder is hosted locally under `public/assets/draco`, matching the installed Three.js package.
+- `public/assets/botanical-volume.json`: reproducible interior dust/flower layout and containment report, including boundary/nonmanifold/outside counts.
+- `blender/butterfly-packed.blend`: the user's textured butterfly rig, with a flight cycle authored on the actual wing bones.
+- `blender/export_user_butterfly.py`: imports the complete user BLEND/JPEG with auto-execution disabled, excludes modelling helpers, merges the skinned insect and exports `public/assets/butterfly-user.glb`. The alternate user ZIP references an absent PNG, so it is not used as a runtime dependency.
 
-Rebuild the local visual hull first, then run:
+Rebuild the 3D assets:
 
 ```sh
-/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python blender/build_universe.py
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --disable-autoexec --python blender/build_universe.py
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --disable-autoexec --python blender/export_user_butterfly.py
 npm run build
 ```
 
-**Visual limitation:** this is an image-derived mesh with estimated depth and reverse side, not an anatomically sculpted or scanned human. The front texture follows the supplied reference and the generated full-body continuation. Side/back likeness is approximate. The original brief's photorealistic all-angle sculpt and optical refraction need further manual sculpting in the supplied Blender file. An external image-to-3D generation was not completed: the connected fal account had no credits. No fal upload or generation succeeded. The fallback is entirely local. Replacing the sculpture export does not require rewriting the site.
+The face is a shaped anatomical sculpture inspired by the reference, not a photogrammetric identity scan. The original illustration remains only as the lightweight WebGL fallback and editorial placeholder, not as a surface texture on the live figure. See ASSETS.md for provenance and licenses.
 
-## Content and forms
+## Camera, panels and material contract
 
-- `src/content.ts`: centralized RU/EN/UZ dictionaries, editable service descriptions and configuration.
-- `BRIEF.md` and `/brief.html`: 34 content questions. The web brief saves only to the visitor's own browser and downloads answers as Markdown. No server submission.
-- No qualifications, prices, contact details or testimonials are invented. Proposed service areas and the sample article are explicitly marked. The sample article is excluded from the sitemap and marked noindex.
-- Booking/contact forms are intentionally disabled until a real service and approved privacy wording exist. They never display fabricated success.
-- Configure `config.bookingEndpoint` and `config.contactEndpoint` with HTTPS endpoints accepting JSON `{name,email,message,consent,language,kind}`. Successful service response must be HTTP 2xx and JSON `{success:true}`. Add server validation, spam protection, retention rules and notifications at the selected service. No keys belong in client code. Confirm all policies and configure contact details before opening bookings.
+`src/Scene.ts` owns the WebGL scene, true transmissive glass, shared garden, butterfly mixers and reversible scroll camera. The body uses transmission 1, opacity 1, IOR 1.46, low roughness and environment reflections; no floral map is applied to its surface. The same opaque botanical meshes are refracted from every camera direction. Dust positions have interior clearance and only small bounded jitter.
 
-## Interaction and accessibility
+`src/WorldPanels.ts` applies the same camera/object matrices to real HTML planes. The panels follow a helical track around the woman, with tangential orientation, perspective and back-facing/hidden interaction gating. The free-gap contract increased from 0.5× to 1× panel height; perspective depth compensation preserves that proportion at the front chapter. Projected panel area is capped at 5% of the viewport. Header and bottom controls have reserved safe areas.
 
-A persistent Three.js scene uses a Catmull-Rom spiral from the face to below the feet. Scroll upward reverses the camera path. Volumetric coloured particles, flowering, butterflies, lighting and the environment respond to scroll. Compact translucent panels form a staircase with a half-panel vertical gap and open internal pages in new tabs. Menu exposes every primary page. Root footer finishes the journey.
+Native scroll is authoritative. Exact state owns navigation; damped state owns visual interpolation. Mobile gets explicit pullback/FOV, reduced pixel ratio and fewer butterflies/particles. Reverse scroll restores the same scene and plane coordinates. Calm mode freezes ambient motion, including the user's butterfly rig. No wheel trapping or additional form submission is introduced.
 
-Ambient audio is off by default and starts only by an explicit click. Reduced motion follows system preferences and has a persistent manual toggle. Browser-local language selection is remembered at the root URL. Keyboard focus, skip link, native disclosure widgets, modal Escape dismissal and WebGL fallback are supported. On small screens the pixel ratio and particle density are reduced. Petals use instancing; Blender forest exports are joined for fewer draw calls. Fonts are hosted locally.
+See ART_DIRECTION.md for world/camera/material/interaction/budget ledgers and SKILLS_USED.md for the installed skills and primary source links.
 
-## Deployment
+## Editable content and forms
 
-`npm run build` creates 33 localized HTML routes, canonical/hreflang metadata, Open Graph image, sitemap, robots, entry redirect and 404. GitHub Pages serves `docs/`. Rebuild and commit `docs/` after content/source updates. Keep dependencies pinned with `package-lock.json`.
+`src/content.ts` centralizes RU/EN/UZ text, proposed service areas and configuration. No qualifications, prices, contact details or testimonials are invented. The sample article is clearly marked, excluded from the sitemap and noindexed.
 
-## Review notes
+`BRIEF.md` and `/brief.html` contain 34 questions. The browser brief saves only locally and downloads Markdown answers; it sends nothing to a server.
 
-This is a published design version pending the owner's brief and a further sculpture refinement pass. The core navigation and 3D experience are implemented. Content-dependent services are explicitly unavailable until configured; this is not an open consultation booking service yet.
+Booking/contact forms are disabled until their real service endpoints and approved policy are configured. They never display fabricated success. Configure `config.bookingEndpoint`/`config.contactEndpoint` as HTTPS services accepting `{name,email,message,consent,language,kind}` and returning HTTP 2xx with `{success:true}` only when accepted. Server validation, spam handling, retention, notifications and legal/operator details belong to that service. Never put keys in client code.
+
+## Checks
+
+`npm run build` runs TypeScript and creates 33 localized routes, canonical/hreflang metadata, Open Graph, sitemap, robots, entry redirect and 404. Browser verification covers geometry/material state, supplied butterfly flight, spatial panels, area cap, reverse scroll and desktop/tablet/mobile screenshots. Functional checks cover internal routes, FAQ, hidden flower, form availability, brief persistence and fallback. Measured evidence and untested hardware limits are recorded in VALIDATION.md.

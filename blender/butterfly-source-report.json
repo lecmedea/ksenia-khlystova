@@ -1,0 +1,10 @@
+{
+  "source": "User butterflyBLEND.rar + Texture/Alas mariposa.jpg",
+  "geometry": "Original user rig and mesh, merged by material for browser performance",
+  "flightBones": [
+    "wing.001",
+    "wing.003"
+  ],
+  "animation": "Butterfly flight, authored on the supplied rig",
+  "note": "The alternate ZIP references an absent red-wing PNG; complete BLEND/JPEG used instead."
+}

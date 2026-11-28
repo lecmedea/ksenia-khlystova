@@ -2,9 +2,13 @@
 Builds an editable local scene, exports the sculpture and environment for WebGL.
 The sculpture uses an image-derived visual hull; depth/back anatomy are approximate.
 """
-import bpy,math,random,json,os
+import bpy,math,random,json,os,sys
 from mathutils import Vector
 from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from botanical_volume import build_body,build_garden,add_hair
+from palette import ROSE_COLORS
+from fix_gltf_colors import preserve_rose_factors
 random.seed(24)
 ROOT=Path(__file__).resolve().parent.parent
 bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
@@ -21,27 +25,16 @@ crystal=mat('Optical crystal — transmission',(.65,.94,.93),.04,.075,0,1)
 bark=mat('Emerald bark',(.025,.083,.062),.1,.85)
 leafmat=mat('Bioluminescent fern',(.045,.28,.19),.15,.5,.3)
 rootmat=mat('Luminous underground roots',(.12,.52,.39),.15,.4,1.2)
-rose=[mat('Rose '+str(i),c,.03,.38,.15) for i,c in enumerate([(.64,.09,.24),(.84,.27,.43),(.91,.5,.65),(.6,.25,.52)])]
+rose=[mat('Rose '+str(i),c,.03,.38,.15) for i,c in enumerate(ROSE_COLORS)]
 def collection(name):
  c=bpy.data.collections.new(name);scene.collection.children.link(c);return c
-sculpture=collection('01 — Glass woman (editable visual hull)');botany=collection('02 — Living botanical interior');forest=collection('03 — Forest and roots');magic=collection('04 — Fireflies and butterflies');cameras=collection('05 — Scroll spiral camera')
+sculpture=collection('01 — Continuous crystal woman volume');botany=collection('02 — Living botanical interior');forest=collection('03 — Forest and roots');magic=collection('04 — Fireflies and butterflies');cameras=collection('05 — Scroll spiral camera')
 def move(obj,col):
  for c in list(obj.users_collection):c.objects.unlink(obj)
  col.objects.link(obj);return obj
-# Import the full-height silhouette mesh with its true photographic front texture.
-bpy.ops.import_scene.gltf(filepath=str(ROOT/'public/assets/woman.glb'))
-woman=[]
-for o in list(bpy.context.selected_objects):
- if o.type=='MESH':
-  move(o,sculpture);o.name='Glass woman — image-based full-height shell';woman.append(o)
-  for p in o.data.polygons:p.use_smooth=True
-  for m in o.data.materials:
-   if m is None:continue
-   p=m.node_tree.nodes.get('Principled BSDF')
-   if p:
-    p.inputs['Roughness'].default_value=.12;p.inputs['Coat Weight'].default_value=1
-    p.inputs['Transmission Weight'].default_value=.25 if 'front' in m.name.lower() else .95
-    p.inputs['IOR'].default_value=1.46
+# A continuous anatomical volume, built in local Blender from CC0 topology.
+body=build_body(sculpture);body.data.materials.append(crystal);woman=[body]
+add_hair(sculpture,crystal)
 # Tube curves remain editable in .blend and are converted only for web export.
 def tube(name,pts,r,material,col):
  cu=bpy.data.curves.new(name,'CURVE');cu.dimensions='3D';cu.resolution_u=6;cu.bevel_depth=r;cu.bevel_resolution=2
@@ -50,28 +43,7 @@ def tube(name,pts,r,material,col):
   b.co=p;b.handle_left_type='AUTO';b.handle_right_type='AUTO';b.radius=(1-idx/max(len(pts)-1,1))*.88+.12 if 'tree' in name.lower() or 'branch' in name.lower() else 1
  ob=bpy.data.objects.new(name,cu);col.objects.link(ob);ob.data.materials.append(material);return ob
 # Blender Z is vertical; Three.js Y is vertical after glTF conversion.
-petal_verts=[];petal_faces=[]
-for k in range(3):
- count=5+k*3
- for j in range(count):
-  a=j/count*math.tau+k*.52;start=len(petal_verts)
-  for v in range(5):
-   t=v/4
-   for u in range(5):
-    q=(u/4-.5)*1.6;rad=.13+k*.12+t*.30
-    petal_verts.append((math.cos(a+q)*rad,math.sin(a+q)*rad,.1*k+.17*math.sin(t*math.pi)-.1*q*q))
-  for v in range(4):
-   for u in range(4):
-    n=start+v*5+u;petal_faces.append((n,n+1,n+6,n+5))
-petal_mesh=bpy.data.meshes.new('Rose petals — linked optimized mesh');petal_mesh.from_pydata(petal_verts,[],petal_faces);petal_mesh.update()
-for i in range(74):
- z=.35+random.random()*5.4;width=.26 if z>6.7 else .12 if z>6.15 else .5 if z>5 else .4 if z>3.5 else .2
- x=(random.random()-.5)*width*2
- if z<3.5:x+=.29 if i%2 else -.29
- y=(random.random()-.5)*.04
- o=bpy.data.objects.new('Interior rose %02d'%i,petal_mesh.copy());botany.objects.link(o);o.location=(x,y,z);s=.04+random.random()*.05;o.scale=(s,s,s);o.rotation_euler=(random.random()*2,random.random()*2,random.random()*6);o.data.materials.append(rose[i%4])
- for p in o.data.polygons:p.use_smooth=True
- tube('Living stem %02d'%i,[(x,y,z),(x*.8,y-.02,z-.25),(x*.65,y,z-.55)],.008,leafmat,botany)
+build_garden(body,botany,rose,leafmat)
 for i in range(25):
  a=i*2.399;r=7+random.random()*13;x=math.cos(a)*r;y=math.sin(a)*r;h=10+random.random()*13
  pts=[(x+math.sin(j*.7+i)*j*.35,y+math.cos(j*.6+i)*j*.3,j*h/5) for j in range(6)]
@@ -118,20 +90,26 @@ wn=scene.world.node_tree.nodes;links=scene.world.node_tree.links
 environment=wn.new('ShaderNodeTexEnvironment');environment.image=ref
 links.new(environment.outputs['Color'],wn.get('Background').inputs['Color']);wn.get('Background').inputs['Strength'].default_value=.28
 
-scene['reference_image']='User reference + generated full-body continuation; local estimated depth'
+scene['reference_image']='Original glass botanical reference; true CC0 anatomical base locally shaped in Blender, no surface photo projection'
 scene['scroll_camera']='Two-turn spiral. Scroll up reverses. End below feet among roots.'
-scene['limitations']='Back and depth are locally estimated visual hull, not photogrammetry or a detailed sculpt. Refine in Blender for exact all-angle likeness.'
+scene['limitations']='True continuous 360-degree mesh. Face artistically resembles reference, not an identity scan.'
 scene.frame_set(1)
-bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'blender/inner-universe.blend'))
+bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'blender/inner-universe.blend'),compress=True)
 # Export sculpture after Blender shading pass; botany is kept as separate 3D meshes.
 bpy.ops.object.select_all(action='DESELECT')
 for c in [sculpture,botany]:
  for o in c.objects:o.select_set(True)
 bpy.context.view_layer.objects.active=woman[0]
-bpy.ops.object.duplicate();bpy.ops.object.convert(target='MESH');bpy.ops.object.join()
+bpy.ops.object.duplicate();bpy.ops.object.convert(target='MESH')
+for item in bpy.context.selected_objects:
+ if item.type=='MESH' and not item.data.color_attributes:
+  attr=item.data.color_attributes.new(name='PetalTint',type='FLOAT_COLOR',domain='POINT')
+  for datum in attr.data:datum.color=(1,1,1,1)
+bpy.ops.object.join()
 exported_sculpture=list(bpy.context.selected_objects)
 
-bpy.ops.export_scene.gltf(filepath=str(ROOT/'public/assets/woman-blender.glb'),use_selection=True,export_format='GLB',export_animations=False,export_cameras=False,export_lights=False)
+bpy.ops.export_scene.gltf(filepath=str(ROOT/'public/assets/woman-blender.glb'),use_selection=True,export_format='GLB',export_animations=False,export_cameras=False,export_lights=False,export_extras=True,export_vertex_color='ACTIVE',export_draco_mesh_compression_enable=True,export_draco_mesh_compression_level=6,export_draco_position_quantization=14,export_draco_normal_quantization=10)
+preserve_rose_factors(ROOT/'public/assets/woman-blender.glb')
 for o in exported_sculpture:bpy.data.objects.remove(o,do_unlink=True)
 bpy.ops.object.select_all(action='DESELECT')
 for o in forest.objects:o.select_set(True)
@@ -152,6 +130,6 @@ for o in exported_roots:bpy.data.objects.remove(o,do_unlink=True)
 # Save a clear art-direction overview camera in addition to the animated close-up camera.
 bpy.ops.object.camera_add(location=(10,-16,8));overview=bpy.context.object;overview.name='Full-body review camera';overview.rotation_euler=(Vector((0,0,4))-overview.location).to_track_quat('-Z','Y').to_euler();overview.data.lens=55
 scene.camera=overview;scene.render.filepath=str(ROOT/'blender/preview.png');scene.render.resolution_percentage=50
-bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'blender/inner-universe.blend'))
+bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'blender/inner-universe.blend'),compress=True)
 if os.environ.get('KSENIA_RENDER')=='1':bpy.ops.render.render(write_still=True)
 print('BLENDER_SCENE_READY')

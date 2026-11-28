@@ -1,55 +1,138 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {clone as cloneHierarchy} from 'three/addons/utils/SkeletonUtils.js';
+import {createWorldPanels} from './WorldPanels';
+
+type VolumeReport={flowerCount:number;outsideBotanicalVertices:number;boundaryEdges:number;dustPoints:number[][];flowerCenters:number[][]};
+type Flight={root:T.Group;model:T.Object3D;mixer:T.AnimationMixer;phase:number;radius:number;y:number};
+const smooth=(a:number,b:number,p:number)=>T.MathUtils.smoothstep(p,a,b);
+function seeded(seed:number){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t^=t+Math.imul(t^t>>>7,61|t);return((t^t>>>14)>>>0)/4294967296}}
+
 export function createUniverse(canvas:HTMLCanvasElement,onProgress:(n:number)=>void,onReady:()=>void,onError:()=>void){
- const mobile=innerWidth<760;let renderer:T.WebGLRenderer;
- try{renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:!mobile,powerPreference:'high-performance'});}catch{onError();onReady();return{dispose(){},setProgress(_p:number){},setCalm(_c:boolean){}}}
- renderer.setPixelRatio(Math.min(devicePixelRatio,mobile?1:1.25));renderer.setSize(innerWidth,innerHeight);renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.25;
- const scene=new T.Scene();scene.fog=new T.FogExp2('#07343a',.027);const camera=new T.PerspectiveCamera(43,innerWidth/innerHeight,.05,150);
- const env=new T.PMREMGenerator(renderer);const envRT=env.fromScene(new RoomEnvironment(),.04);scene.environment=envRT.texture;
- scene.add(new T.HemisphereLight('#b6ffff','#121020',1.1));const key=new T.DirectionalLight('#e3fbff',2);key.position.set(-3,10,5);scene.add(key);const rim=new T.DirectionalLight('#f0a4c9',1.7);rim.position.set(4,5,-3);scene.add(rim);
- const heart=new T.PointLight('#f3b3cd',15,9,1.7);heart.position.set(0,5.4,.1);scene.add(heart);
- let needsRender=true;const base=import.meta.env.BASE_URL;const manager=new T.LoadingManager();manager.onProgress=(_u,n,total)=>onProgress(n/total*100);manager.onLoad=()=>{needsRender=true;onProgress(100);onReady()};
- const texLoader=new T.TextureLoader(manager);
- const world=new T.Group();scene.add(world);
- const forestTex=texLoader.load(base+'assets/forest.webp');forestTex.colorSpace=T.SRGBColorSpace;
- const sphere=new T.Mesh(new T.SphereGeometry(55,48,24),new T.MeshBasicMaterial({map:forestTex,side:T.BackSide,color:'#96d1d0',fog:false}));sphere.position.y=5;world.add(sphere);
- const ground=new T.Mesh(new T.CircleGeometry(42,64),new T.MeshStandardMaterial({color:'#092f30',roughness:.32,metalness:.45}));ground.rotation.x=-Math.PI/2;ground.position.y=-.08;world.add(ground);ground.visible=false;
- const glass=new T.MeshPhysicalMaterial({color:'#d4ffff',metalness:.02,roughness:.065,transmission:.7,thickness:.22,ior:1.47,transparent:true,opacity:.46,clearcoat:1,clearcoatRoughness:.02,side:T.DoubleSide,attenuationColor:new T.Color('#a9ded5'),attenuationDistance:4,envMapIntensity:2.7});
- const woman=new T.Group();scene.add(woman);let loadedModel=false;
- let forestObject:T.Object3D|null=null;const rootNetwork=new T.Group();scene.add(rootNetwork);
- const loader=new GLTFLoader(manager);
- loader.load(base+'assets/roots-blender.glb',g=>{g.scene.traverse(o=>{if(o instanceof T.Mesh)o.material=new T.MeshBasicMaterial({color:'#5fe4bb',transparent:true,opacity:.3,depthWrite:false,blending:T.AdditiveBlending})});g.scene.scale.set(.65,1,.65);rootNetwork.add(g.scene)},undefined,()=>{});
- loader.load(base+'assets/forest-blender.glb',g=>{for(const child of [...world.children])if(child!==sphere&&child!==ground)world.remove(child);g.scene.traverse(o=>{if(o instanceof T.Mesh){const ms=Array.isArray(o.material)?o.material:[o.material];for(const m of ms){if(m instanceof T.MeshStandardMaterial&&m.name.toLowerCase().includes('root')){m.emissive.set('#65f5c4');m.emissiveIntensity=2.5;m.color.set('#1c6d58')}}}});forestObject=g.scene;world.add(g.scene)},undefined,()=>{});
- loader.load(base+'assets/woman-blender.glb',g=>{const model=g.scene;const b=new T.Box3().setFromObject(model);const sz=b.getSize(new T.Vector3());const scale=8/sz.y;model.scale.setScalar(scale);model.updateMatrixWorld(true);const nb=new T.Box3().setFromObject(model);model.position.set(-(nb.min.x+nb.max.x)/2,-nb.min.y,-(nb.min.z+nb.max.z)/2);model.traverse(o=>{if(o instanceof T.Mesh){const materials=Array.isArray(o.material)?o.material:[o.material];o.material=materials.map((original:T.MeshStandardMaterial)=>{if(original.name.toLowerCase().includes('back'))return glass; if(original.map){const m=new T.MeshBasicMaterial({map:original.map,color:'#ffffff',side:T.DoubleSide,transparent:true,opacity:.98});return m}return original});if(o.material.length===1)o.material=o.material[0];o.castShadow=false}});woman.clear();woman.add(model);loadedModel=true;},undefined,()=>{ /* Procedural model stays visible when no external asset is available. */ });
- function ellipsoid(x:number,y:number,z:number,sx:number,sy:number,sz:number,material:T.Material=glass){const m=new T.Mesh(new T.SphereGeometry(1,40,32),material);m.position.set(x,y,z);m.scale.set(sx,sy,sz);woman.add(m);return m}
- // Full-height local geometry provides a complete fallback, never a missing-model screen.
- const profile=[new T.Vector2(.36,3.55),new T.Vector2(.65,3.8),new T.Vector2(.73,4.2),new T.Vector2(.55,4.65),new T.Vector2(.52,4.95),new T.Vector2(.72,5.4),new T.Vector2(.87,5.7),new T.Vector2(.82,5.97),new T.Vector2(.48,6.2),new T.Vector2(.25,6.35)];
- const torso=new T.Mesh(new T.LatheGeometry(profile,64),glass);torso.scale.z=.6;woman.add(torso);
- ellipsoid(0,6.57,0,.23,.42,.23);ellipsoid(0,7.24,0,.49,.66,.43);ellipsoid(0,7.43,-.31,.43,.4,.28);ellipsoid(0,7.2,.38,.12,.18,.17);ellipsoid(0,6.99,.4,.14,.065,.075);
- [-1,1].forEach(s=>{ellipsoid(s*.83,5.8,0,.25,.38,.24);ellipsoid(s*.99,5.13,0,.19,.75,.19);ellipsoid(s*1.1,4.02,.07,.145,.68,.15);ellipsoid(s*1.12,3.38,.1,.16,.26,.09);ellipsoid(s*.34,2.85,0,.34,1.07,.32);ellipsoid(s*.32,1.17,.02,.21,.91,.23);ellipsoid(s*.32,.18,.23,.22,.18,.45)});
- const roseMaterials=['#b54676','#df6c91','#e9a9ba','#d74969','#d5b2dc'].map(c=>new T.MeshStandardMaterial({color:c,roughness:.44,metalness:.1,side:T.DoubleSide,emissive:c,emissiveIntensity:.1}));
- const petalGeo=new T.SphereGeometry(1,10,8,0,Math.PI*2,0,Math.PI*.77);const flowers:T.Group[]=[];
- function flower(x:number,y:number,z:number,size:number,index:number,parent:T.Object3D=scene){const f=new T.Group();f.position.set(x,y,z);f.rotation.set(Math.random()*3,Math.random()*6,Math.random()*3);const mesh=new T.InstancedMesh(petalGeo,roseMaterials[index%5],21);const part=new T.Object3D();let count=0;for(let ring=0;ring<3;ring++){for(let j=0;j<5+ring*2;j++){const a=j/(5+ring*2)*Math.PI*2+ring*.6;part.position.set(Math.cos(a)*size*(.24+ring*.24),Math.sin(a)*size*(.24+ring*.24),ring*size*.1);part.rotation.set(1.4,0,a);part.scale.set(size*(.4+ring*.15),size*(.48+ring*.12),size*.24);part.updateMatrix();mesh.setMatrixAt(count++,part.matrix)}}f.add(mesh);parent.add(f);flowers.push(f);return f}
- const stemMat=new T.MeshStandardMaterial({color:'#386d44',roughness:.6});
- for(let i=0;i<95;i++){const y=.35+Math.random()*5.4;const width=y>6.6?.29:y>6.1?.12:y>5?.5:y>3.5?.4:.23;const x=(Math.random()-.5)*width*2;const z=(Math.random()-.5)*.04;flower(y<3.5?x+(i%2?.32:-.32):x,y,z,.025+Math.random()*.035,i);const curve=new T.CatmullRomCurve3([new T.Vector3(x,y,z),new T.Vector3(x*.5,y-.2,z-.08),new T.Vector3(x*.7,y-.55,z)]);scene.add(new T.Mesh(new T.TubeGeometry(curve,8,.009,4,false),stemMat))}
- const bark=new T.MeshStandardMaterial({color:'#153b38',roughness:.9});const glowMat=new T.MeshStandardMaterial({color:'#58c8aa',emissive:'#37baa2',emissiveIntensity:.45,roughness:.5});
- for(let i=0;i<32;i++){const a=i*2.399,r=8+Math.random()*19,x=Math.cos(a)*r,z=Math.sin(a)*r;const h=9+Math.random()*15;const points=[];for(let j=0;j<6;j++)points.push(new T.Vector3(x+Math.sin(j*.7+i)*j*.4,j*h/5,z+Math.cos(j*.8+i)*j*.3));world.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points),18,.22+Math.random()*.45,6,false),bark));for(let j=0;j<4;j++){const start=points[2+j%3];const tip=new T.Vector3(start.x+Math.sin(i+j)*3,start.y+3,start.z+Math.cos(i+j)*3);world.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([start,start.clone().lerp(tip,.5).add(new T.Vector3(0,.7,0)),tip]),10,.07,5,false),bark))}for(let j=0;j<3;j++){const root=new T.CatmullRomCurve3([new T.Vector3(x,0,z),new T.Vector3(x*.6,-1,z*.6),new T.Vector3(Math.cos(a+j)*3,-2.7,Math.sin(a+j)*3),new T.Vector3(Math.cos(a+j+1)*2,-4,Math.sin(a+j+1)*2)]);world.add(new T.Mesh(new T.TubeGeometry(root,28,.07+Math.random()*.13,6,false),j===0?glowMat:bark))}}
- const leafGeo=new T.SphereGeometry(1,6,4);const foliage=new T.InstancedMesh(leafGeo,new T.MeshStandardMaterial({color:'#246c57',emissive:'#0b503d',emissiveIntensity:.3,roughness:.7}),mobile?180:420);const dummy=new T.Object3D();for(let i=0;i<foliage.count;i++){const a=Math.random()*6.28,r=3+Math.random()*21;dummy.position.set(Math.cos(a)*r,Math.random()*.8,Math.sin(a)*r);dummy.scale.set(.08+Math.random()*.13,.5+Math.random()*.8,.04);dummy.rotation.set(Math.random()*.7,Math.random()*6,Math.random());dummy.updateMatrix();foliage.setMatrixAt(i,dummy.matrix)}world.add(foliage);
- for(let i=0;i<36;i++){const a=i*2.399,r=3+Math.random()*10;flower(Math.cos(a)*r,.2,Math.sin(a)*r,.15+Math.random()*.15,i,world)}
- const spriteCanvas=document.createElement('canvas');spriteCanvas.width=spriteCanvas.height=64;const spriteCtx=spriteCanvas.getContext('2d')!;const grad=spriteCtx.createRadialGradient(32,32,0,32,32,32);grad.addColorStop(0,'rgba(255,255,255,1)');grad.addColorStop(.18,'rgba(255,255,255,.9)');grad.addColorStop(.5,'rgba(255,255,255,.2)');grad.addColorStop(1,'rgba(255,255,255,0)');spriteCtx.fillStyle=grad;spriteCtx.fillRect(0,0,64,64);const sprite=new T.CanvasTexture(spriteCanvas);
- const count=mobile?500:1400,positions=new Float32Array(count*3),colors=new Float32Array(count*3);for(let i=0;i<count;i++){positions[i*3]=(Math.random()-.5)*28;positions[i*3+1]=Math.random()*15-4;positions[i*3+2]=(Math.random()-.5)*28;const c=new T.Color().setHSL(.35+Math.random()*.55,.75,.7);c.toArray(colors,i*3)}const pgeo=new T.BufferGeometry();pgeo.setAttribute('position',new T.BufferAttribute(positions,3));pgeo.setAttribute('color',new T.BufferAttribute(colors,3));
- const particles=new T.Points(pgeo,new T.PointsMaterial({map:sprite,size:.085,vertexColors:true,transparent:true,opacity:.465,blending:T.AdditiveBlending,depthWrite:false}));scene.add(particles);
- // The central luminous dust is genuinely volumetric and brightens with descent.
- const dustGeo=new T.BufferGeometry();const dustPos=new Float32Array(600*3);for(let i=0;i<600;i++){const y=Math.random()*7.8+.1;dustPos[i*3]=(Math.random()-.5)*(y>3.5?1:.7);dustPos[i*3+1]=y;dustPos[i*3+2]=(Math.random()-.5)*.5}dustGeo.setAttribute('position',new T.BufferAttribute(dustPos,3));const dustMat=new T.PointsMaterial({map:sprite,color:'#f8c7eb',size:.035,blending:T.AdditiveBlending,transparent:true,opacity:.2,depthWrite:false});const dust=new T.Points(dustGeo,dustMat);scene.add(dust);
- const butterflies:T.Group[]=[];const wingGeo=new T.SphereGeometry(1,10,8);for(let i=0;i<(mobile?8:18);i++){const b=new T.Group();for(const s of [-1,1]){const wing=new T.Mesh(wingGeo,new T.MeshStandardMaterial({color:i%2?'#a4f7e0':'#e9b5db',emissive:i%2?'#3cbda3':'#cf6bb3',emissiveIntensity:.8,side:T.DoubleSide}));wing.position.x=s*.09;wing.scale.set(.12,.18,.012);b.add(wing)}b.userData={a:i*2.4,r:2+Math.random()*5,y:.5+Math.random()*9};scene.add(b);butterflies.push(b)}
- // A Catmull-Rom spline produces orbit + descent, including the underground ending.
- const points:T.Vector3[]=[],targets:T.Vector3[]=[];for(let i=0;i<=140;i++){const p=i/140;const a=p*Math.PI*4;const r=3.65+Math.sin(p*Math.PI)*1.4+(p>.87?(p-.87)*24:0);const y=7.35-p*8.7;points.push(new T.Vector3(Math.sin(a)*r,y+.12,Math.cos(a)*r));targets.push(new T.Vector3(0,y,0))}const path=new T.CatmullRomCurve3(points),lookPath=new T.CatmullRomCurve3(targets);
- let progress=0,current=0,calm=false,frame=0,stopped=false,lastFrame=0;const clock=new T.Clock();const ray=new T.Vector2();function pointer(e:PointerEvent){ray.set((e.clientX/innerWidth-.5)*2,(e.clientY/innerHeight-.5)*2)}window.addEventListener('pointermove',pointer,{passive:true});
- function resize(){needsRender=true;renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}window.addEventListener('resize',resize);
- function render(now=0){if(stopped)return;frame=requestAnimationFrame(render);if(document.hidden||now-lastFrame<32)return;lastFrame=now;if(calm&&!needsRender)return;const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;current+= (progress-current)*(calm?1:1-Math.exp(-dt*7));const p=T.MathUtils.clamp(current,0,1);camera.position.copy(path.getPoint(p));const target=lookPath.getPoint(p);camera.lookAt(target);if(!calm){camera.rotateY(ray.x*.017);camera.rotateX(ray.y*.012)}
- rootNetwork.visible=p>.78;if(forestObject){forestObject.visible=p<.92;forestObject.traverse(o=>{if(o instanceof T.Mesh){const ms=Array.isArray(o.material)?o.material:[o.material];for(const m of ms){m.transparent=true;m.opacity=1-T.MathUtils.smoothstep(p,.80,.92)}}})}sphere.rotation.y=p*.17;const day=new T.Color('#a1ded4'),night=new T.Color('#5f759c'),sunrise=new T.Color('#d6bc9a');(sphere.material as T.MeshBasicMaterial).color.copy(p<.65?day.clone().lerp(night,p/.65):night.clone().lerp(sunrise,(p-.65)/.35));(scene.fog as T.FogExp2).color.setHSL(.47+p*.12,.43,.08);heart.intensity=2+p*5;dustMat.opacity=.25+p*.7;dustMat.size=.017+p*.025;roseMaterials.forEach(m=>m.emissiveIntensity=.12+p*.45);glowMat.emissiveIntensity=.4+p*2;
- if(!calm){particles.rotation.y=t*.012;dust.rotation.y=Math.sin(t*.2)*.1;flowers.forEach((f,i)=>f.scale.setScalar(1+Math.sin(t*.6+i)*.035+p*.12));butterflies.forEach((b,i)=>{const a=b.userData.a+t*.12;b.position.set(Math.cos(a)*b.userData.r,b.userData.y+Math.sin(t*.8+i)*.3,Math.sin(a)*b.userData.r);b.rotation.y=-a;b.children.forEach((w,j)=>w.rotation.y=Math.sin(t*5+i)*(j?1:-1)*.7)});woman.scale.setScalar(1+Math.sin(t*.75)*.0015)}
- canvas.dataset.model=loadedModel?'generated':'procedural';canvas.dataset.progress=p.toFixed(3);renderer.render(scene,camera);canvas.dataset.drawcalls=String(renderer.info.render.calls);needsRender=false}render();
- return{setProgress(p:number){progress=p;needsRender=true},setCalm(c:boolean){calm=c;needsRender=true},dispose(){stopped=true;cancelAnimationFrame(frame);window.removeEventListener('resize',resize);window.removeEventListener('pointermove',pointer);scene.traverse(o=>{if(o instanceof T.Mesh||o instanceof T.Points){o.geometry.dispose();const materials=Array.isArray(o.material)?o.material:[o.material];materials.forEach((m:T.Material)=>m.dispose())}});forestTex.dispose();envRT.dispose();env.dispose();renderer.dispose()}};
+  let mobile=innerWidth<760,renderer:T.WebGLRenderer;
+  try{renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:!mobile,powerPreference:'high-performance'});}catch{onError();onReady();return{setProgress(_p:number){},setCalm(_c:boolean){},dispose(){}}}
+  renderer.setPixelRatio(Math.min(devicePixelRatio,mobile?1:1.25));renderer.setSize(innerWidth,innerHeight);
+  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1;
+  renderer.info.autoReset=false;
+  const scene=new T.Scene();scene.fog=new T.FogExp2('#06373a',.018);
+  const camera=new T.PerspectiveCamera(mobile?49:42,innerWidth/innerHeight,.06,150);
+  const pmrem=new T.PMREMGenerator(renderer),studio=new RoomEnvironment();const environment=pmrem.fromScene(studio,.035);scene.environment=environment.texture;studio.dispose();
+  scene.add(new T.HemisphereLight('#b7f1ee','#111525',.7));
+  const key=new T.DirectionalLight('#f2ffff',2.2);key.position.set(-3,9,5);scene.add(key);
+  const rim=new T.DirectionalLight('#b5f5f1',2.5);rim.position.set(4,7,-4);scene.add(rim);
+  const roseLight=new T.PointLight('#eab2ca',1.2,6,2);roseLight.position.set(0,5.25,.1);scene.add(roseLight);
+  const world=new T.Group(),woman=new T.Group(),rootNetwork=new T.Group(),atmosphere=new T.Group();
+  world.name='Enchanted forest';woman.name='One continuous glass body and one interior garden';rootNetwork.name='Underground roots';scene.add(world,woman,rootNetwork,atmosphere);
+  let ready=false,stopped=false,needsRender=true,progress=0,current=0,calm=false,frame=0,lastFrame=0,lastTime=performance.now(),time=0;
+  const panels=createWorldPanels();const random=seeded(410);
+  const base=import.meta.env.BASE_URL;
+  const asset=(name:string)=>base+'assets/'+name+'?v=glass-volume-2';
+  const manager=new T.LoadingManager();manager.onProgress=(_u,n,total)=>{if(!stopped)onProgress(Math.min(88,n/total*88))};
+  const draco=new DRACOLoader(manager).setDecoderPath(base+'assets/draco/');const loader=new GLTFLoader(manager).setDRACOLoader(draco),textures=new T.TextureLoader(manager);
+  let forest:T.Object3D|null=null,backdrop:T.Mesh<T.SphereGeometry,T.MeshBasicMaterial>|null=null;
+  const forestMaterials:T.MeshStandardMaterial[]=[],botanicalMaterials:T.MeshStandardMaterial[]=[],flights:Flight[]=[];
+  const glass=new T.MeshPhysicalMaterial({name:'Clear optical crystal — no surface imagery',color:'#f6ffff',metalness:0,roughness:.025,transmission:1,opacity:1,transparent:false,thickness:.15,ior:1.46,attenuationColor:new T.Color('#c4fff0'),attenuationDistance:4,clearcoat:1,clearcoatRoughness:.035,envMapIntensity:1.15,dispersion:.035,side:T.FrontSide,fog:false});
+  const spriteCanvas=document.createElement('canvas');spriteCanvas.width=spriteCanvas.height=64;
+  const ctx=spriteCanvas.getContext('2d')!,gradient=ctx.createRadialGradient(32,32,0,32,32,32);
+  gradient.addColorStop(0,'rgba(255,255,255,1)');gradient.addColorStop(.15,'rgba(255,255,255,.9)');gradient.addColorStop(.5,'rgba(255,255,255,.18)');gradient.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
+  const sprite=new T.CanvasTexture(spriteCanvas);
+  const count=mobile?450:900,fireflyPositions=new Float32Array(count*3),fireflyColors=new Float32Array(count*3);
+  for(let i=0;i<count;i++){fireflyPositions[i*3]=(random()-.5)*24;fireflyPositions[i*3+1]=random()*12-3;fireflyPositions[i*3+2]=(random()-.5)*24;new T.Color().setHSL(.12+random()*.45,.65,.7).toArray(fireflyColors,i*3)}
+  const fireflyGeometry=new T.BufferGeometry();fireflyGeometry.setAttribute('position',new T.BufferAttribute(fireflyPositions,3));fireflyGeometry.setAttribute('color',new T.BufferAttribute(fireflyColors,3));
+  const fireflyMaterial=new T.PointsMaterial({map:sprite,vertexColors:true,size:.09,transparent:true,opacity:.7,blending:T.AdditiveBlending,depthWrite:false});
+  const fireflies=new T.Points(fireflyGeometry,fireflyMaterial);atmosphere.add(fireflies);
+  let dust:T.Points<T.BufferGeometry,T.PointsMaterial>|null=null,dustSource:Float32Array|null=null;
+  const pointer=new T.Vector2();
+  function updateCamera(p:number){
+    const orbit=p*Math.PI*4;let y=7.35-p*8.75;
+    if(mobile)y-=.58*(1-smooth(.015,.18,p));
+    const r=(mobile?5.15:4.15)+Math.sin(p*Math.PI)*(mobile?.8:1.0)+Math.max(0,p-.87)*22;
+    camera.position.set(Math.sin(orbit)*r,y+.12,Math.cos(orbit)*r);camera.lookAt(0,y,0);
+    if(!calm&&!matchMedia('(pointer:coarse)').matches){camera.rotateY(pointer.x*.008);camera.rotateX(pointer.y*.006)}
+    camera.updateMatrixWorld();return y;
+  }
+  updateCamera(0);
+  function pointerMove(e:PointerEvent){pointer.set((e.clientX/innerWidth-.5)*2,(e.clientY/innerHeight-.5)*2);needsRender=true}
+  function resize(){mobile=innerWidth<760;renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.fov=mobile?49:42;camera.updateProjectionMatrix();needsRender=true}
+  window.addEventListener('pointermove',pointerMove,{passive:true});window.addEventListener('resize',resize);
+  function contextLost(e:Event){e.preventDefault();onError();ready=false}
+  canvas.addEventListener('webglcontextlost',contextLost);
+  async function load(){
+    try{
+      const [forestMap,body,forestAsset,roots,butterfly,volume]=await Promise.all([
+        textures.loadAsync(base+'assets/forest.webp'),loader.loadAsync(asset('woman-blender.glb')),loader.loadAsync(asset('forest-blender.glb')),loader.loadAsync(asset('roots-blender.glb')),loader.loadAsync(asset('butterfly-user.glb')),fetch(asset('botanical-volume.json')).then(r=>{if(!r.ok)throw Error('Volume layout unavailable');return r.json() as Promise<VolumeReport>}),
+      ]);
+      if(stopped)return;
+      forestMap.colorSpace=T.SRGBColorSpace;
+      backdrop=new T.Mesh(new T.SphereGeometry(55,48,24),new T.MeshBasicMaterial({map:forestMap,side:T.BackSide,color:'#86c7c2',fog:false}));backdrop.position.y=5;world.add(backdrop);
+      let shells=0,surfaceMaps=0;
+      body.scene.traverse(o=>{
+        if(!(o instanceof T.Mesh))return;
+        const originals=Array.isArray(o.material)?o.material:[o.material];
+        const materials=originals.map((original:T.MeshStandardMaterial)=>{
+          if(original.name.toLowerCase().includes('optical crystal')){shells++;if(original.map)surfaceMaps++;return glass}
+          original.metalness=0;original.roughness=.43;original.side=T.DoubleSide;original.envMapIntensity=.45;original.emissiveIntensity=.05;
+          botanicalMaterials.push(original);return original;
+        });
+        o.material=materials.length===1?materials[0]:materials;
+      });
+      if(!shells||surfaceMaps||volume.outsideBotanicalVertices||volume.boundaryEdges)throw Error('Invalid closed glass volume');
+      woman.add(body.scene);
+      canvas.dataset.model='blender-volume';canvas.dataset.flowerCount=String(volume.flowerCount);canvas.dataset.outsideFlowers=String(volume.outsideBotanicalVertices);canvas.dataset.surfaceMaps=String(surfaceMaps);
+      forest=forestAsset.scene;
+      forest.traverse(o=>{if(o instanceof T.Mesh){for(const m of Array.isArray(o.material)?o.material:[o.material])if(m instanceof T.MeshStandardMaterial){m.transparent=true;m.envMapIntensity=.35;forestMaterials.push(m)}}});world.add(forest);
+      roots.scene.traverse(o=>{if(o instanceof T.Mesh)o.material=new T.MeshBasicMaterial({color:'#5fe4bb',transparent:true,opacity:.28,depthWrite:false,blending:T.AdditiveBlending})});roots.scene.scale.set(.65,1,.65);rootNetwork.add(roots.scene);
+      const dustCount=mobile?450:volume.dustPoints.length,dustPositions=new Float32Array(dustCount*3),dustColors=new Float32Array(dustCount*3);
+      for(let i=0;i<dustCount;i++){dustPositions.set(volume.dustPoints[i],i*3);new T.Color().setHSL(random(),.8,.72).toArray(dustColors,i*3)}
+      dustSource=dustPositions.slice();const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.BufferAttribute(dustPositions,3));geometry.setAttribute('color',new T.BufferAttribute(dustColors,3));
+      dust=new T.Points(geometry,new T.PointsMaterial({map:sprite,vertexColors:true,size:.04,transparent:true,opacity:.4,blending:T.AdditiveBlending,depthWrite:false}));woman.add(dust);
+      // Clone the user's real hierarchy and play the supplied clips, never substitute wings.
+      const bounds=new T.Box3().setFromObject(butterfly.scene),size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
+      const insectScale=.48/Math.max(size.x,size.y,size.z);
+      for(let i=0;i<(mobile?4:8);i++){
+        const root=new T.Group(),model=cloneHierarchy(butterfly.scene);model.scale.setScalar(insectScale);model.position.copy(center).multiplyScalar(-insectScale);root.add(model);atmosphere.add(root);
+        const mixer=new T.AnimationMixer(model);mixer.timeScale=2.2;butterfly.animations.forEach(clip=>mixer.clipAction(clip).play());mixer.setTime(i*.13+.18);
+        flights.push({root,model,mixer,phase:i*2.399,radius:8+random()*5,y:1+random()*7.5});
+      }
+      canvas.dataset.butterfly='user-blend';canvas.dataset.butterflyClips=String(butterfly.animations.length);
+      onProgress(94);await renderer.compileAsync(scene,camera);if(stopped)return;
+      ready=true;needsRender=true;current=progress;update(0);onProgress(100);onReady();
+    }catch(error){if(!stopped){console.error('Universe asset load failed',error);onError();onReady()}}
+  }
+  const day=new T.Color('#99d5c9'),night=new T.Color('#6e79b1'),sunrise=new T.Color('#d7ba98');
+  function update(dt:number){
+    const p=T.MathUtils.clamp(current,0,1),targetY=updateCamera(p);
+    panels.update(camera,p,targetY);
+    if(backdrop){backdrop.rotation.y=p*.12;backdrop.material.color.copy(p<.65?day.clone().lerp(night,p/.65):night.clone().lerp(sunrise,(p-.65)/.35))}
+    if(forest){forest.visible=p<.92;const opacity=1-smooth(.80,.92,p);forestMaterials.forEach(m=>{m.opacity=opacity})}
+    rootNetwork.visible=p>.78;roseLight.intensity=1.2+p*2.4;botanicalMaterials.forEach(m=>{m.emissiveIntensity=.05+p*.16});
+    if(dust){dust.material.opacity=.3+p*.6;dust.material.size=.035+p*.015}
+    if(!calm){time+=dt;fireflies.rotation.y=time*.008;if(dust&&dustSource){const positions=dust.geometry.getAttribute('position') as T.BufferAttribute;for(let i=0;i<positions.count;i++){positions.setXYZ(i,dustSource[i*3]+Math.sin(time*.6+i)*.006,dustSource[i*3+1]+Math.cos(time*.5+i)*.006,dustSource[i*3+2]+Math.sin(time*.7+i)*.006)}positions.needsUpdate=true}woman.scale.setScalar(1+Math.sin(time*.75)*.001)}
+    flights.forEach((f,i)=>{const a=f.phase+time*.12;f.root.position.set(Math.cos(a)*f.radius,f.y+Math.sin(time*.7+i)*.24,Math.sin(a)*f.radius);f.root.rotation.y=-a+Math.PI/2;f.root.visible=p<.88;if(!calm)f.mixer.update(dt*.9)});
+    renderer.info.reset();renderer.render(scene,camera);
+    canvas.dataset.progress=p.toFixed(3);canvas.dataset.drawcalls=String(renderer.info.render.calls);canvas.dataset.triangles=String(renderer.info.render.triangles);canvas.dataset.ready=String(ready);needsRender=false;
+  }
+  function render(now=performance.now()){
+    if(stopped)return;frame=requestAnimationFrame(render);
+    const elapsed=now-lastTime;lastTime=now;if(document.hidden||!ready)return;
+    if(now-lastFrame<(mobile?32:15))return;
+    const dt=Math.min((now-lastFrame)/1000,.033);lastFrame=now;
+    if(calm&&!needsRender)return;
+    current+=(progress-current)*(calm?1:1-Math.exp(-7*Math.max(dt,.001)));
+    update(dt);void elapsed;
+  }
+  load();render();
+  return {
+    setProgress(p:number){progress=T.MathUtils.clamp(p,0,1);needsRender=true},
+    setCalm(c:boolean){calm=c;needsRender=true},
+    dispose(){
+      stopped=true;cancelAnimationFrame(frame);window.removeEventListener('resize',resize);window.removeEventListener('pointermove',pointerMove);canvas.removeEventListener('webglcontextlost',contextLost);panels.dispose();
+      flights.forEach(f=>{f.mixer.stopAllAction();f.mixer.uncacheRoot(f.model)});
+      const geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>(),maps=new Set<T.Texture>();
+      scene.traverse(o=>{if(o instanceof T.Mesh||o instanceof T.Points){geometries.add(o.geometry);(Array.isArray(o.material)?o.material:[o.material]).forEach((m:T.Material)=>materials.add(m))}});
+      materials.forEach(m=>{Object.values(m).forEach(v=>{if(v instanceof T.Texture)maps.add(v)})});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());maps.forEach(t=>t.dispose());sprite.dispose();environment.dispose();pmrem.dispose();draco.dispose();renderer.dispose();
+    },
+  };
 }

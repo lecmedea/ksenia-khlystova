@@ -2,3 +2,8 @@ node_modules/
 .DS_Store
 *.blend1
 blender/preview*.png
+tmp/
+blender/body-volume-review.blend
+blender/__pycache__/
+reference/butterfly-source/butterfly.gltf
+reference/butterfly-source/butterfly.bin
